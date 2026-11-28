@@ -136,7 +136,7 @@ Milestone plan. Each milestone ends in a buildable, commit-worthy state.
   investigated and deferred to TD-14 — neither engine's material shader
   can read the framebuffer cheaply. Sim-verified at t = 0 / 0.6 / 1.0 on
   both engines; `fresnelExponent` considered and left out (inert under
-  `.physicallyBased`). Discharges the emission half of TD-13.
+  `.physicallyBased`). Discharges the emission half of TD-13. (PR #47)
   `MARKETING_VERSION: "1.3"`.
 
 - **M14 — Device-pass polish.** Four open debts discharged in one batch
