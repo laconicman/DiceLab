@@ -146,11 +146,14 @@ enum CameraFit {
             isRolling ? (frozen ?? liveBox) : liveBox
         }
 
-        /// Next throw: the gate re-arms from scratch.
+        /// Next throw: the gate re-arms from scratch — including the
+        /// dwell accumulator, or a leftover `belowTime` near `armDelay`
+        /// would arm the fresh throw almost instantly.
         mutating func reset() {
             sawFlight = false
             armed = false
             frozen = nil
+            belowTime = 0
         }
     }
 }
