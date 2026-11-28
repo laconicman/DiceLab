@@ -401,9 +401,10 @@ extension DiceTableController {
         /// plane: a resting die's bottom face and a coplanar felt top
         /// z-fight, and M13's translucent body lets the shimmer read
         /// through the glass (TD-20). Only `feltSurface` drops — the
-        /// collider keeps `floorY` — and 0.02 units ≈ 0.2 mm on a 30 mm
-        /// die: enough to split the depth values, too small to see.
-        static let feltDrop: Float = 0.02
+        /// collider keeps `floorY` — and 0.05 units ≈ 0.5 mm on a 30 mm
+        /// die: enough to split the depth values and absorb brief
+        /// impact penetration, too small to see at rest.
+        static let feltDrop: Float = 0.05
         /// The d20's circumradius — face-to-face ≈ 3.2 against the cube's
         /// 3, so the shapes read as the same size while the 4-unit
         /// vertex-to-vertex span stays under the cube's 5.2 diagonal that
