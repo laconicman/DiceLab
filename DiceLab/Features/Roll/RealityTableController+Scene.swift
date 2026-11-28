@@ -255,6 +255,7 @@ extension RealityTableController {
     /// five fixed entities.
     private enum EntityName {
         static let felt = "felt"
+        static let feltSurface = "feltSurface"
         static let keyLight = "keyLight"
         static let fillLight = "fillLight"
         static let backdropDome = "backdropDome"
@@ -302,6 +303,13 @@ extension RealityTableController {
         /// hides behind the dome wall — RealityKit's stand-in for the
         /// SceneKit fog dissolve. Collision stays `span`-sized.
         static let feltSpan: Float = 20
+        /// How far the *drawn* felt top sits under the physics contact
+        /// plane — the SceneKit `feltDrop` in meters: a resting die's
+        /// bottom face and a coplanar felt top z-fight, and M13's
+        /// translucent body lets the shimmer read through the glass
+        /// (TD-20). Only the `feltSurface` child's mesh drops; the
+        /// collider keeps `floorY`. 0.2 mm on a 30 mm die.
+        static let feltDrop: Float = 0.0002
         static let dieEdge: Float = 0.03
         static let dieMass: Float = 0.02   // kg — impulse tuning assumes it
         /// The d20's circumradius: face-to-face ≈ 0.032 m against the
@@ -385,24 +393,36 @@ extension RealityTableController {
         friction: PhysicsTune.dieFriction, restitution: PhysicsTune.dieRestitution)
 
     private func setUpTable() {
-        // Visible felt: a thin box whose top face sits on floorY. SCNFloor's
+        // Visible felt: a thin box whose drawn top face sits `feltDrop`
+        // under floorY (the collider's top stays on it — TD-20). SCNFloor's
         // infinite plane has no direct RK analog; a box is honest geometry.
         // The mesh overshoots the dome's radius so the rim is always hidden
         // behind it; the collision shape stays table-sized.
+        //
+        // Physics anchor and drawn surface are separate entities — the
+        // SceneKit `felt`/`feltSurface` split — so the visual top can sit
+        // `feltDrop` under the contact plane: a resting die's bottom face
+        // and a coplanar felt top z-fight, and M13's translucent body
+        // lets the shimmer read through the glass (TD-20). The collider
+        // keeps `floorY`; only the child's mesh drops.
         let felt = Entity()
         felt.name = EntityName.felt
         let feltShape = ShapeResource.generateBox(
             size: [Bounds.span, Bounds.thickness, Bounds.span])
-        felt.components.set(ModelComponent(
-            mesh: .generateBox(size: [Bounds.feltSpan, Bounds.thickness, Bounds.feltSpan]),
-            materials: [Self.feltMaterial(for: theme.appearance.felt)]))
-        felt.components.set(ModelSortGroupComponent(
-            group: Self.mirrorSortGroup, order: Mirror.feltOrder))
         felt.components.set(CollisionComponent(shapes: [feltShape]))
         felt.components.set(PhysicsBodyComponent(
             shapes: [feltShape], density: 1,
             material: Self.tableMaterial, mode: .static))
         felt.position = [0, Bounds.floorY - Bounds.thickness / 2, 0]
+        let feltSurface = Entity()
+        feltSurface.name = EntityName.feltSurface
+        feltSurface.components.set(ModelComponent(
+            mesh: .generateBox(size: [Bounds.feltSpan, Bounds.thickness, Bounds.feltSpan]),
+            materials: [Self.feltMaterial(for: theme.appearance.felt)]))
+        feltSurface.components.set(ModelSortGroupComponent(
+            group: Self.mirrorSortGroup, order: Mirror.feltOrder))
+        feltSurface.position.y = -Bounds.feltDrop
+        felt.addChild(feltSurface)
         root.addChild(felt)
 
         // Walls + ceiling: collision-only entities — no ModelComponent, so
@@ -546,8 +566,8 @@ extension RealityTableController {
             mirror.components[ModelComponent.self]?.materials = mirrorMaterials
             mirror.isEnabled = appearance.felt.reflectivity > 0
         }
-        if let felt = root.findEntity(named: EntityName.felt) {
-            felt.components[ModelComponent.self]?.materials =
+        if let surface = root.findEntity(named: EntityName.feltSurface) {
+            surface.components[ModelComponent.self]?.materials =
                 [Self.feltMaterial(for: appearance.felt)]
         }
         applyLighting(appearance.lighting, in: root)
@@ -953,11 +973,17 @@ extension RealityTableController {
 
     /// Scale, conjugated rotation and reflected position together — the
     /// reflected position alone would show an unmirrored die, pips on the
-    /// wrong faces.
+    /// wrong faces. The mirror plane is the felt's *drawn* top
+    /// (`floorY - feltDrop`), not the physics contact plane: reflecting
+    /// across `floorY` would leave each copy's top face coplanar with its
+    /// die's resting bottom face — the same z-fight TD-20 fixes on the
+    /// felt (the copy's top then lands `feltDrop` under the cloth, where
+    /// a reflection belongs).
     static func mirrorTransform(for die: Entity) -> Transform {
         Transform(scale: MirrorPose.scale,
                   rotation: MirrorPose.orientation(die.orientation),
-                  translation: MirrorPose.position(die.position, planeY: Bounds.floorY))
+                  translation: MirrorPose.position(
+                    die.position, planeY: Bounds.floorY - Bounds.feltDrop))
     }
 
     /// Each copy follows its die every frame — RealityKit owns the die's
