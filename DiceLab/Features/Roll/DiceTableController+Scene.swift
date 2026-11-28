@@ -48,6 +48,13 @@ extension DiceTableController {
     /// ~0, so anything under a few units/s means "final tumbling."
     private enum Fit {
         static let speed: Float = 4
+        /// Re-flight bar — twice `speed`. The armed fit's frozen target
+        /// goes stale if dice genuinely re-accelerate (a fall re-feeding
+        /// gravity past the creep band), so the gate releases and the
+        /// camera goes home until they slow again. The band keeps
+        /// threshold hover from flapping the target — the regression the
+        /// arm latch was built for.
+        static let reflight: Float = speed * 2
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 for the 3-unit box) plus ~2 units of visible felt, so
         /// the extreme die sits well inside the frame instead of flush
@@ -124,19 +131,23 @@ extension DiceTableController {
             verticalFieldOfView: Float(fov),
             aspect: Float(viewAspect))
         distance = min(max(distance, Fit.minDistance), maxDistance)
-        // The speed gate is one-way per roll — a die hovering near the
-        // threshold during final tumbling must not flap the camera target
-        // between home and fitted. Once the dice demonstrably flew and then
-        // slowed, `fitArmed` latches until the next throw.
-        if isRolling {
-            fitSawFlight = fitSawFlight || fastest >= Fit.speed
-            fitArmed = fitArmed || (fitSawFlight && fastest < Fit.speed)
-        }
+        // The speed gate is one-way per roll against threshold hover —
+        // but `CameraFit.Gate` freezes the box at the arm edge so the
+        // damped glide has a static destination: the live box kept moving
+        // under creeping dice and `fitConverged` never landed (TD-19).
+        // `reflight` still releases it on genuine re-acceleration. Once
+        // `isRolling` clears the live box is the target again — resting
+        // dice make it static, and it frames the true rest cluster.
+        let liveFit = CameraFit.FitTarget(center: box.center, distance: distance)
+        fitGate.update(isRolling: isRolling, fastest: fastest,
+                       speed: Fit.speed, reflight: Fit.reflight,
+                       liveBox: liveFit)
         // Only reach for the cluster once the dice are nearly down; while
         // they fly (or before the first roll) the target is simply home.
-        let fitting = !positions.isEmpty && (!isRolling || fitArmed)
+        let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
+        let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
         let target = fitting
-            ? box.center + CameraHome.axis * distance
+            ? fitted.center + CameraHome.axis * fitted.distance
             : CameraHome.position
         // A NaN transform blanks the frame *permanently* — the damp can't
         // recover because NaN + x = NaN. Snap back to sanity instead.
@@ -151,7 +162,7 @@ extension DiceTableController {
            abs(simd_dot(camera.simdOrientation, CameraHome.orientation)) > 0.9999 {
             camera.simdPosition = target
             camera.simdOrientation = CameraHome.orientation
-            orbitPivot = box.center
+            orbitPivot = fitted.center
             fitConverged = true
             // `-orbit`: swing to the capture elevation now that the pivot is
             // known — and ask for one more frame, or the event-driven view

@@ -178,12 +178,11 @@ final class RealityTableController: DiceTable {
     /// orbit circles the dice, not the table's origin.
     var orbitPivot: SIMD3<Float> = .zero
 
-    /// Speed-gate hysteresis for `updateCameraFit` — same shape as the
-    /// SceneKit controller's: a die hovering at the threshold must not flap
-    /// the camera target home↔fitted, so once dice flew and then slowed the
-    /// gate latches until the next `roll()`.
-    var fitSawFlight = false
-    var fitArmed = false
+    /// The fit target's lifecycle — speed gate, arm latch, and the box
+    /// frozen at the arm edge so `fitConverged` has a static destination
+    /// while dice creep (TD-19). Engine-free policy lives in
+    /// `CameraFit.Gate`; reset in `roll()`.
+    var fitGate = CameraFit.Gate()
 
     var hapticsEnabled = UserDefaults.standard.object(forKey: TableSettings.haptics) as? Bool ?? true {
         didSet {
@@ -314,8 +313,7 @@ final class RealityTableController: DiceTable {
         probeEscaped = []
         isRolling = true
         fitConverged = false // a fresh throw re-owns the camera
-        fitSawFlight = false // and the speed gate re-arms from scratch
-        fitArmed = false
+        fitGate.reset()      // and the speed gate re-arms from scratch
         rollImpulses = []
         rollStartedAt = ProcessInfo.processInfo.systemUptime
         for die in dice {

@@ -150,13 +150,11 @@ final class DiceTableController: NSObject {
     /// orbit circles the dice, not the table's origin.
     var orbitPivot: SIMD3<Float> = .zero
 
-    /// Speed-gate hysteresis for `updateCameraFit`: `fitSawFlight` proves
-    /// the dice actually flew this roll (so a stale first sample can't
-    /// arm the fit), `fitArmed` latches once they slow — the target can't
-    /// flap home↔fitted while velocities hover at the threshold. Both
-    /// reset in `roll()`.
-    var fitSawFlight = false
-    var fitArmed = false
+    /// The fit target's lifecycle — speed gate, arm latch, and the box
+    /// frozen at the arm edge so `fitConverged` has a static destination
+    /// while dice creep (TD-19). Engine-free policy lives in
+    /// `CameraFit.Gate`; reset in `roll()`.
+    var fitGate = CameraFit.Gate()
 
     /// Previous frame's die positions — the speed-gate source, because
     /// `SCNPhysicsBody.velocity` reads zero outside the solver's own
@@ -268,8 +266,7 @@ final class DiceTableController: NSObject {
         probeEscaped = []
         isRolling = true
         fitConverged = false // a fresh throw re-owns the camera
-        fitSawFlight = false // and the speed gate re-arms from scratch
-        fitArmed = false
+        fitGate.reset()      // and the speed gate re-arms from scratch
         rollImpulses = []
         rollStartedAt = ProcessInfo.processInfo.systemUptime
         for die in dice {

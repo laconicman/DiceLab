@@ -48,6 +48,12 @@ extension RealityTableController {
     /// the settle threshold is 0.02 m/s, so 0.10 is "final tumbling."
     private enum Fit {
         static let speed: Float = 0.10
+        /// Re-flight bar — twice `speed`, the SceneKit `Fit`'s rule in
+        /// meters: the armed fit's frozen target goes stale if dice
+        /// genuinely re-accelerate, so the gate releases and the camera
+        /// goes home until they slow again. The band keeps threshold
+        /// hover from flapping the target.
+        static let reflight: Float = speed * 2
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 cm) plus ~1.5 cm of visible felt — the extreme die sits
         /// inside the frame, not flush against it.
@@ -94,16 +100,21 @@ extension RealityTableController {
             verticalFieldOfView: CameraHome.fieldOfView,
             aspect: Float(viewAspect))
         distance = min(max(distance, Fit.minDistance), maxDistance)
-        // One-way gate per roll (SceneKit twin has the same latch): near the
-        // threshold the gate must not flap the camera target — once dice
-        // flew and slowed, `fitArmed` holds until the next throw.
-        if isRolling {
-            fitSawFlight = fitSawFlight || fastest >= Fit.speed
-            fitArmed = fitArmed || (fitSawFlight && fastest < Fit.speed)
-        }
-        let fitting = !positions.isEmpty && (!isRolling || fitArmed)
+        // One-way gate per roll against threshold hover — but
+        // `CameraFit.Gate` freezes the box at the arm edge so the damped
+        // glide has a static destination: the live box kept moving under
+        // creeping dice and `fitConverged` never landed (TD-19).
+        // `reflight` still releases it on genuine re-acceleration. Once
+        // `isRolling` clears the live box is the target again — resting
+        // dice make it static, and it frames the true rest cluster.
+        let liveFit = CameraFit.FitTarget(center: box.center, distance: distance)
+        fitGate.update(isRolling: isRolling, fastest: fastest,
+                       speed: Fit.speed, reflight: Fit.reflight,
+                       liveBox: liveFit)
+        let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
+        let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
         let target = fitting
-            ? box.center + CameraHome.axis * distance
+            ? fitted.center + CameraHome.axis * fitted.distance
             : CameraHome.position
         // NaN transforms never recover — snap instead of damping poison.
         if !camera.position.x.isFinite {
@@ -117,7 +128,7 @@ extension RealityTableController {
            abs(simd_dot(camera.orientation, cameraHomeOrientation)) > 0.9999 {
             camera.position = target
             camera.orientation = cameraHomeOrientation
-            orbitPivot = box.center
+            orbitPivot = fitted.center
             fitConverged = true
             if let degrees = DevFlags.orbitElevation {
                 park(camera, atElevationDegrees: Float(degrees))
