@@ -150,17 +150,6 @@ final class DiceTableController: NSObject {
     /// orbit circles the dice, not the table's origin.
     var orbitPivot: SIMD3<Float> = .zero
 
-    /// The fit target's lifecycle — speed gate, arm latch, and the box
-    /// frozen at the arm edge so `fitConverged` has a static destination
-    /// while dice creep (TD-19). Engine-free policy lives in
-    /// `CameraFit.Gate`; reset in `roll()`.
-    var fitGate = CameraFit.Gate()
-
-    /// Previous frame's die positions — the speed-gate source, because
-    /// `SCNPhysicsBody.velocity` reads zero outside the solver's own
-    /// callbacks (observed throughout a visibly flying roll).
-    var lastFitPositions: [SIMD3<Float>] = []
-
 
 
     /// Gates haptic taps — the engine exists either way.
@@ -244,7 +233,6 @@ final class DiceTableController: NSObject {
         rollStartedAt = nil // per-roll clock — a stale stamp helps nothing
         probeEscaped = [] // a fresh dice set re-earns its escape reports
         fitConverged = false // refit to the fresh spawn cluster
-        lastFitPositions = [] // stale deltas would read as phantom speed
         spawnDice(dieCount)
         // A shape change lands here too: the preview die must match the
         // table's geometry, not just its paint.
@@ -266,7 +254,6 @@ final class DiceTableController: NSObject {
         probeEscaped = []
         isRolling = true
         fitConverged = false // a fresh throw re-owns the camera
-        fitGate.reset()      // no inherited freeze — the throw re-proves flight
         rollImpulses = []
         rollStartedAt = ProcessInfo.processInfo.systemUptime
         for die in dice {

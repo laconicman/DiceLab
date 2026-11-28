@@ -178,12 +178,6 @@ final class RealityTableController: DiceTable {
     /// orbit circles the dice, not the table's origin.
     var orbitPivot: SIMD3<Float> = .zero
 
-    /// The fit target's lifecycle — speed gate, arm latch, and the box
-    /// frozen at the arm edge so `fitConverged` has a static destination
-    /// while dice creep (TD-19). Engine-free policy lives in
-    /// `CameraFit.Gate`; reset in `roll()`.
-    var fitGate = CameraFit.Gate()
-
     var hapticsEnabled = UserDefaults.standard.object(forKey: TableSettings.haptics) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(hapticsEnabled, forKey: TableSettings.haptics)
@@ -313,7 +307,6 @@ final class RealityTableController: DiceTable {
         probeEscaped = []
         isRolling = true
         fitConverged = false // a fresh throw re-owns the camera
-        fitGate.reset()      // no inherited freeze — the throw re-proves flight
         rollImpulses = []
         rollStartedAt = ProcessInfo.processInfo.systemUptime
         for die in dice {

@@ -43,17 +43,11 @@ extension RealityTableController {
         static var distance: Float { simd_length(position) }
     }
 
-    /// Scripted-fit tuning (M9b) — the SceneKit `Fit` in meters.
-    /// `speed` gates: above it dice are flying and the camera holds home;
-    /// the settle threshold is 0.02 m/s, so 0.10 is "final tumbling."
+    /// Scripted-fit tuning (M9b) — the SceneKit `Fit` in meters. There is
+    /// no speed gate: the fit engages only once `isRolling` clears, so
+    /// the camera holds home through the whole roll and takes one damped
+    /// glide to the rest cluster.
     private enum Fit {
-        static let speed: Float = 0.10
-        /// Re-flight bar — twice `speed`, the SceneKit `Fit`'s rule in
-        /// meters: the armed fit's frozen target goes stale if dice
-        /// genuinely re-accelerate, so the gate releases and the camera
-        /// goes home until they slow again. The band keeps threshold
-        /// hover from flapping the target.
-        static let reflight: Float = speed * 2
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 cm) plus ~1.5 cm of visible felt — the extreme die sits
         /// inside the frame, not flush against it.
@@ -76,48 +70,35 @@ extension RealityTableController {
     }
 
     /// Per-frame camera framing, called from `update`. Target flips
-    /// home↔fitted on the speed gate; the damped glide between them is the
-    /// "one animation eases into another" the feature calls for. Once the
-    /// fitted pose converges after a settle, `fitConverged` latches and the
-    /// fit stops writing — between-rolls orbit gestures are then free,
-    /// with no per-frame tug-of-war. `roll()` clears the latch.
+    /// home↔fitted on the settle signal; the damped glide between them is
+    /// the "one animation eases into another" the feature calls for.
+    /// Once the fitted pose converges after a settle, `fitConverged`
+    /// latches and the fit stops writing — between-rolls orbit gestures
+    /// are then free, with no per-frame tug-of-war. `roll()` clears the
+    /// latch.
     func updateCameraFit(dt rawDt: Float) {
         guard cameraFitEnabled, !fitConverged,
               let camera = cameraEntity else { return }
         let dt = min(rawDt, Fit.maxDt)
         let positions = dice.map { $0.position }
-        let fastest = dice.compactMap { die -> Float? in
-            guard let motion = die.components[PhysicsMotionComponent.self] else { return nil }
-            return simd_length(motion.linearVelocity)
-        }.max() ?? 0
         let box = CameraFit.boundingBox(of: positions, padding: Fit.padding)
         let maxDistance = CameraFit.requiredDistance(
             xExtent: Fit.volumeExtents.x, zExtent: Fit.volumeExtents.y,
             verticalFieldOfView: CameraHome.fieldOfView,
             aspect: Float(viewAspect))
-        // One-way gate per roll against threshold hover — but
-        // `CameraFit.Gate` freezes the box at the arm edge so the damped
-        // glide has a static destination: the live box kept moving under
-        // creeping dice and `fitConverged` never landed (TD-19).
-        // `reflight` still releases it on genuine re-acceleration. Once
-        // `isRolling` clears the live box is the target again — resting
-        // dice make it static, and it frames the true rest cluster.
-        let liveFit = CameraFit.FitTarget(center: box.center, extents: box.extents)
-        fitGate.update(isRolling: isRolling, fastest: fastest,
-                       speed: Fit.speed, reflight: Fit.reflight,
-                       liveBox: liveFit)
-        let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
-        let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
-        // Distance derives from whichever box is selected — the frozen
-        // extents with the *live* aspect, so a mid-roll rotation can't
-        // strand a stale zoom.
+        // The fit waits for the settle signal, not a speed guess: while
+        // `isRolling` the target is home — the camera watches the whole
+        // roll, creep included. Once it clears the live box is already
+        // static, so the damped glide has a fixed destination
+        // `fitConverged` can actually reach.
+        let fitting = !positions.isEmpty && !isRolling
         var distance = CameraFit.requiredDistance(
-            xExtent: fitted.extents.x, zExtent: fitted.extents.y,
+            xExtent: box.extents.x, zExtent: box.extents.y,
             verticalFieldOfView: CameraHome.fieldOfView,
             aspect: Float(viewAspect))
         distance = min(max(distance, Fit.minDistance), maxDistance)
         let target = fitting
-            ? fitted.center + CameraHome.axis * distance
+            ? box.center + CameraHome.axis * distance
             : CameraHome.position
         // NaN transforms never recover — snap instead of damping poison.
         if !camera.position.x.isFinite {
@@ -131,7 +112,7 @@ extension RealityTableController {
            abs(simd_dot(camera.orientation, cameraHomeOrientation)) > 0.9999 {
             camera.position = target
             camera.orientation = cameraHomeOrientation
-            orbitPivot = fitted.center
+            orbitPivot = box.center
             fitConverged = true
             if let degrees = DevFlags.orbitElevation {
                 park(camera, atElevationDegrees: Float(degrees))

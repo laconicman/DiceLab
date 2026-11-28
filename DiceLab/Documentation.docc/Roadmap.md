@@ -163,15 +163,13 @@ Milestone plan. Each milestone ends in a buildable, commit-worthy state.
   TD-19 — at slow paces the camera fit chased creeping dice for seconds:
   the target was the live bounding box, so `fitConverged`'s epsilon test
   ran against a moving destination and the damped glide wrote every
-  frame. `CameraFit.Gate` (shared, unit-tested) now freezes the box at
-  the arm edge for a static destination; a `reflight` band (2× `speed`)
-  releases it on genuine re-acceleration, distance derives per-frame
-  from the selected extents so rotation can't strand a stale zoom, and
-  the live box retakes once `isRolling` clears — resting dice make it
-  static, so the rest cluster frames exactly and `orbitPivot` records
-  the settled center. SceneKit's `cameraEnRoute` keeps frames alive
-  until latch: a settled-but-unlatched fit could otherwise sleep the
-  event-driven view with `fitConverged` unset (PR #59). TD-20 — a
+  frame. The fit now engages only once `isRolling` clears — home through
+  the whole roll, one damped glide to the rest cluster; an intermediate
+  `CameraFit.Gate` freeze was simplified away on the device pass when
+  fitting-during-creep read wrong at slow pace. SceneKit's
+  `cameraEnRoute` keeps frames alive until latch: a settled-but-unlatched
+  fit could otherwise sleep the event-driven view with `fitConverged`
+  unset (PR #59, simplified on device). TD-20 — a
   settled die's contacting edge z-fought the felt, the shimmer reading
   through M13's translucent body: only the *drawn* felt top drops
   `Bounds.feltDrop` (~0.2 mm) under the physics contact plane —
