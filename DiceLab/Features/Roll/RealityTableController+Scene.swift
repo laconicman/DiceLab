@@ -54,6 +54,10 @@ extension RealityTableController {
         /// goes home until they slow again. The band keeps threshold
         /// hover from flapping the target.
         static let reflight: Float = speed * 2
+        /// Dwell below `speed` before the fit arms — wall-clock seconds,
+        /// the SceneKit `Fit`'s rule: arming the instant the dice dip
+        /// under `speed` read as the camera catching them mid-roll.
+        static let armDelay: Float = 0.5
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 cm) plus ~1.5 cm of visible felt — the extreme die sits
         /// inside the frame, not flush against it.
@@ -103,9 +107,9 @@ extension RealityTableController {
         // `isRolling` clears the live box is the target again — resting
         // dice make it static, and it frames the true rest cluster.
         let liveFit = CameraFit.FitTarget(center: box.center, extents: box.extents)
-        fitGate.update(isRolling: isRolling, fastest: fastest,
+        fitGate.update(isRolling: isRolling, fastest: fastest, dt: dt,
                        speed: Fit.speed, reflight: Fit.reflight,
-                       liveBox: liveFit)
+                       armDelay: Fit.armDelay, liveBox: liveFit)
         let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
         let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
         // Distance derives from whichever box is selected — the frozen

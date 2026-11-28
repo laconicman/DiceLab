@@ -117,17 +117,17 @@ struct CameraFitTests {
         let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
         let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), SIMD2<Float>(5, 4))
         // Fast while rolling: flight proven, not yet armed.
-        gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 10, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: flown)
         #expect(!gate.armed)
         #expect(gate.frozen == nil)
         // Slowed after flight: arms and freezes the box it was given.
-        gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 3, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: flown)
         #expect(gate.armed)
         #expect(gate.frozen == flown)
         // Dice keep creeping — the live box moves, the freeze must not.
-        gate.update(isRolling: true, fastest: 1, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 1, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: crept)
         #expect(gate.frozen == flown)
         #expect(gate.target(isRolling: true, liveBox: crept) == flown)
@@ -140,22 +140,22 @@ struct CameraFitTests {
         var gate = CameraFit.Gate()
         let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
         let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), SIMD2<Float>(5, 4))
-        gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 10, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: flown)
-        gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 3, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: flown)
         // 6 sits in the band — above `speed`, below `reflight`.
-        gate.update(isRolling: true, fastest: 6, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 6, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: crept)
         #expect(gate.armed)
         #expect(gate.frozen == flown)
         // 9 is genuine re-flight: released, target goes home.
-        gate.update(isRolling: true, fastest: 9, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 9, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: crept)
         #expect(!gate.armed)
         #expect(gate.frozen == nil)
         // Slowing again re-arms on the *new* box — the stale freeze is gone.
-        gate.update(isRolling: true, fastest: 2, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 2, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: crept)
         #expect(gate.armed)
         #expect(gate.frozen == crept)
@@ -166,23 +166,23 @@ struct CameraFitTests {
     @Test func gateRequiresFlightAndResetRearms() {
         var gate = CameraFit.Gate()
         let box = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
-        gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 3, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: box)
         #expect(!gate.armed)
-        gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 10, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: box)
-        gate.update(isRolling: true, fastest: 2, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 2, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: box)
         #expect(gate.armed)
         gate.reset()
         #expect(!gate.armed)
         #expect(gate.frozen == nil)
         // After reset, slow alone doesn't re-arm — flight must be re-proven.
-        gate.update(isRolling: true, fastest: 2, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 2, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: box)
         #expect(!gate.armed)
         // And frames outside a roll change nothing at all.
-        gate.update(isRolling: false, fastest: 10, speed: 4, reflight: 8,
+        gate.update(isRolling: false, fastest: 10, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: box)
         #expect(!gate.armed)
     }
@@ -194,11 +194,37 @@ struct CameraFitTests {
         var gate = CameraFit.Gate()
         let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
         let settled = Self.fitTarget(SIMD3<Float>(2, 0, 1), SIMD2<Float>(6, 4))
-        gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 10, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: flown)
-        gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,
+        gate.update(isRolling: true, fastest: 3, dt: 0.016, speed: 4, reflight: 8, armDelay: 0,
                     liveBox: flown)
         #expect(gate.target(isRolling: true, liveBox: settled) == flown)
         #expect(gate.target(isRolling: false, liveBox: settled) == settled)
+    }
+
+    /// `armDelay` is the device-pass fix: dipping under `speed` must not
+    /// arm instantly — the dice have to *stay* slow for the dwell, and a
+    /// re-speed restarts the count.
+    @Test func gateArmWaitsOutTheDwell() {
+        var gate = CameraFit.Gate()
+        let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
+        let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), SIMD2<Float>(5, 4))
+        gate.update(isRolling: true, fastest: 10, dt: 0.016,
+                    speed: 4, reflight: 8, armDelay: 0.5, liveBox: flown)
+        // 0.4 s below speed — still inside the dwell.
+        gate.update(isRolling: true, fastest: 3, dt: 0.4,
+                    speed: 4, reflight: 8, armDelay: 0.5, liveBox: flown)
+        #expect(!gate.armed)
+        // Re-speed inside the band restarts the dwell.
+        gate.update(isRolling: true, fastest: 6, dt: 0.1,
+                    speed: 4, reflight: 8, armDelay: 0.5, liveBox: flown)
+        gate.update(isRolling: true, fastest: 3, dt: 0.4,
+                    speed: 4, reflight: 8, armDelay: 0.5, liveBox: flown)
+        #expect(!gate.armed)
+        // A further 0.1 s crosses the dwell — arms on the live box.
+        gate.update(isRolling: true, fastest: 2, dt: 0.1,
+                    speed: 4, reflight: 8, armDelay: 0.5, liveBox: crept)
+        #expect(gate.armed)
+        #expect(gate.frozen == crept)
     }
 }

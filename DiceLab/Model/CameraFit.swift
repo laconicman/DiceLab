@@ -90,14 +90,18 @@ enum CameraFit {
 
     /// The fit target's lifecycle, engine-free so both controllers run
     /// one policy (and tests can pin it). The speed gate proves the dice
-    /// flew (`sawFlight`), arms once they slow (`armed`), and freezes the
-    /// box at the arm edge (`frozen`) — the live box keeps moving under
-    /// creeping dice, so `fitConverged`'s epsilon test chased a moving
-    /// target and the damped glide wrote every frame (TD-19). `reflight`
-    /// releases the freeze on genuine re-acceleration — collisions can't
-    /// create speed, but a fall re-feeds gravity past the creep band —
-    /// and the band above `speed` keeps threshold hover from flapping the
-    /// target home↔fitted, the regression the latch was built for.
+    /// flew (`sawFlight`), then `armed` latches only after they have
+    /// stayed below `speed` for `armDelay` — at slow paces the creep
+    /// phase runs seconds long, and arming the instant they dip under
+    /// the threshold read as the camera catching dice mid-roll (device
+    /// pass). `frozen` captures the box at the arm edge — the live box
+    /// keeps moving under creeping dice, so `fitConverged`'s epsilon
+    /// test chased a moving target and the damped glide wrote every
+    /// frame (TD-19). `reflight` releases the freeze on genuine
+    /// re-acceleration — collisions can't create speed, but a fall
+    /// re-feeds gravity past the creep band — and the band above
+    /// `speed` keeps threshold hover from flapping the target
+    /// home↔fitted, the regression the latch was built for.
     struct Gate {
         /// The frozen target — captured through `update`'s `liveBox` the
         /// frame the gate arms, released on re-flight. `nil` until armed.
@@ -106,6 +110,9 @@ enum CameraFit {
         /// inside `update`/`reset`.
         private(set) var armed = false
         private var sawFlight = false
+        /// Wall-clock seconds spent below `speed` since flight — the arm
+        /// delay's accumulator; resets on re-speed or re-flight.
+        private var belowTime: Float = 0
 
         /// One frame of gate-keeping — call before choosing the target.
         /// `liveBox` is the current box+distance; it's captured only if
@@ -113,17 +120,23 @@ enum CameraFit {
         /// `isRolling` is false: post-settle the controllers read the
         /// live box directly — resting dice make it static, and it frames
         /// the true rest cluster rather than the arm-time snapshot.
-        mutating func update(isRolling: Bool, fastest: Float,
-                             speed: Float, reflight: Float,
+        mutating func update(isRolling: Bool, fastest: Float, dt: Float,
+                             speed: Float, reflight: Float, armDelay: Float,
                              liveBox: FitTarget) {
             guard isRolling else { return }
             sawFlight = sawFlight || fastest >= speed
             if fastest >= reflight {
                 armed = false
                 frozen = nil
+                belowTime = 0
+            } else if sawFlight, fastest < speed {
+                belowTime += dt
+                if belowTime >= armDelay {
+                    armed = true
+                    if frozen == nil { frozen = liveBox }
+                }
             } else {
-                armed = armed || (sawFlight && fastest < speed)
-                if armed, frozen == nil { frozen = liveBox }
+                belowTime = 0
             }
         }
 

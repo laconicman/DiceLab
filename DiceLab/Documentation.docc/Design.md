@@ -357,8 +357,11 @@ shrinks the dice, and the dice are the content.
   deltas ÷ simulated dt (`dt × physicsWorld.speed`, which keeps `Fit.speed`
   calibrated in solver units); RealityKit reads a real `linearVelocity`.
   Both feed the same engine-free `CameraFit.Gate` (`Model/`, unit-tested):
-  `sawFlight` proves the dice really flew and `armed` latches when they slow —
-  a die hovering at the threshold must not flap the target home↔fitted
+  `sawFlight` proves the dice really flew and `armed` latches only after
+  they stay below `speed` for `armDelay` (0.5 s wall-clock — device pass:
+  arming the instant they dipped read as the camera catching dice
+  mid-roll at slow pace) — a die hovering at the threshold must not flap
+  the target home↔fitted
   mid-flight (the "unstable" regression this fixed) — while `reflight`
   (2× `speed`) is the only release, for genuine re-acceleration: collisions
   can't create speed, but a fall re-feeds gravity past the creep band, and a

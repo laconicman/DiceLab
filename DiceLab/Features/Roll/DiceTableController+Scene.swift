@@ -55,6 +55,11 @@ extension DiceTableController {
         /// threshold hover from flapping the target — the regression the
         /// arm latch was built for.
         static let reflight: Float = speed * 2
+        /// Dwell below `speed` before the fit arms — wall-clock seconds.
+        /// At slow paces the creep phase runs long; arming the instant
+        /// the dice dip under `speed` read as the camera catching them
+        /// mid-roll (device pass).
+        static let armDelay: Float = 0.5
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 for the 3-unit box) plus ~2 units of visible felt, so
         /// the extreme die sits well inside the frame instead of flush
@@ -134,9 +139,9 @@ extension DiceTableController {
         // `isRolling` clears the live box is the target again — resting
         // dice make it static, and it frames the true rest cluster.
         let liveFit = CameraFit.FitTarget(center: box.center, extents: box.extents)
-        fitGate.update(isRolling: isRolling, fastest: fastest,
+        fitGate.update(isRolling: isRolling, fastest: fastest, dt: dt,
                        speed: Fit.speed, reflight: Fit.reflight,
-                       liveBox: liveFit)
+                       armDelay: Fit.armDelay, liveBox: liveFit)
         // Only reach for the cluster once the dice are nearly down; while
         // they fly (or before the first roll) the target is simply home.
         let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
