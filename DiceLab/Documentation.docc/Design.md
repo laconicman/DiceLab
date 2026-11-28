@@ -371,9 +371,11 @@ shrinks the dice, and the dice are the content.
   reading as visual spurts). Once `isRolling` clears the live box is the
   target again: resting dice make it static, the correction to the true
   rest cluster is one small damped ease, and `orbitPivot` records the
-  settled center. Rejected: holding the arm-time snapshot through settle —
-  post-arm drift would leave the cluster slightly off-center and the orbit
-  pivot stale.
+  settled center. The freeze snapshots the box's center *and extents* —
+  the fitted distance still derives per-frame, so a mid-roll rotation
+  can't strand a stale zoom. Rejected: holding the arm-time snapshot
+  through settle — post-arm drift would leave the cluster slightly
+  off-center and the orbit pivot stale.
 - **`fitConverged` latches.** Once the settled pose is within epsilon
   *and* `isRolling` cleared (dice may still drift under the settle gate),
   the fit snaps the remainder and stops writing — the camera belongs to

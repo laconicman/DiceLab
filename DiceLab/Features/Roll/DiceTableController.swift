@@ -266,7 +266,7 @@ final class DiceTableController: NSObject {
         probeEscaped = []
         isRolling = true
         fitConverged = false // a fresh throw re-owns the camera
-        fitGate.reset()      // and the speed gate re-arms from scratch
+        fitGate.reset()      // no inherited freeze — the throw re-proves flight
         rollImpulses = []
         rollStartedAt = ProcessInfo.processInfo.systemUptime
         for die in dice {

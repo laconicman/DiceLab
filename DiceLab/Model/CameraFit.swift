@@ -77,13 +77,15 @@ enum CameraFit {
                                                   : simd_slerp(current, target, s)
     }
 
-    /// One fit target's ingredients: the cluster's box center and the
-    /// distance that frames it. The controllers build one from the live
+    /// One fit target's box: the cluster's center and x/z half-extents
+    /// (padding already inside). The controllers build one from the live
     /// box every frame; the gate freezes one so the glide has a static
-    /// destination `fitConverged` can actually reach.
+    /// destination `fitConverged` can actually reach. Distance is *not*
+    /// part of the snapshot — it derives per-frame from the selected
+    /// box's extents, so a mid-roll rotation still gets a correct zoom.
     struct FitTarget: Equatable {
         var center: SIMD3<Float>
-        var distance: Float
+        var extents: SIMD2<Float>
     }
 
     /// The fit target's lifecycle, engine-free so both controllers run

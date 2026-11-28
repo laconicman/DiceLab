@@ -105,8 +105,8 @@ struct CameraFitTests {
     // MARK: - Gate (TD-19)
 
     private static func fitTarget(_ center: SIMD3<Float>,
-                                  _ distance: Float) -> CameraFit.FitTarget {
-        CameraFit.FitTarget(center: center, distance: distance)
+                                  _ extents: SIMD2<Float>) -> CameraFit.FitTarget {
+        CameraFit.FitTarget(center: center, extents: extents)
     }
 
     /// The freeze is the discharge: once the dice flew and slowed, the
@@ -114,8 +114,8 @@ struct CameraFitTests {
     /// kept `fitConverged` unreachable while dice crept (pace 0.25).
     @Test func gateFreezeHoldsThroughCreep() {
         var gate = CameraFit.Gate()
-        let flown = Self.fitTarget(.zero, 20)
-        let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), 22)
+        let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
+        let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), SIMD2<Float>(5, 4))
         // Fast while rolling: flight proven, not yet armed.
         gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
                     liveBox: flown)
@@ -138,8 +138,8 @@ struct CameraFitTests {
     /// re-acceleration sends the camera home.
     @Test func gateHoverBandKeepsFreezeReflightReleases() {
         var gate = CameraFit.Gate()
-        let flown = Self.fitTarget(.zero, 20)
-        let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), 22)
+        let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
+        let crept = Self.fitTarget(SIMD3<Float>(1, 0, 0), SIMD2<Float>(5, 4))
         gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
                     liveBox: flown)
         gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,
@@ -165,7 +165,7 @@ struct CameraFitTests {
     /// before it arms, and `reset` (the next throw) re-arms from scratch.
     @Test func gateRequiresFlightAndResetRearms() {
         var gate = CameraFit.Gate()
-        let box = Self.fitTarget(.zero, 20)
+        let box = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
         gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,
                     liveBox: box)
         #expect(!gate.armed)
@@ -192,8 +192,8 @@ struct CameraFitTests {
     /// snapshot.
     @Test func gateTargetPrefersLiveBoxOnceNotRolling() {
         var gate = CameraFit.Gate()
-        let flown = Self.fitTarget(.zero, 20)
-        let settled = Self.fitTarget(SIMD3<Float>(2, 0, 1), 24)
+        let flown = Self.fitTarget(.zero, SIMD2<Float>(4, 3))
+        let settled = Self.fitTarget(SIMD3<Float>(2, 0, 1), SIMD2<Float>(6, 4))
         gate.update(isRolling: true, fastest: 10, speed: 4, reflight: 8,
                     liveBox: flown)
         gate.update(isRolling: true, fastest: 3, speed: 4, reflight: 8,

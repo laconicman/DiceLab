@@ -91,15 +91,10 @@ extension RealityTableController {
             return simd_length(motion.linearVelocity)
         }.max() ?? 0
         let box = CameraFit.boundingBox(of: positions, padding: Fit.padding)
-        var distance = CameraFit.requiredDistance(
-            xExtent: box.extents.x, zExtent: box.extents.y,
-            verticalFieldOfView: CameraHome.fieldOfView,
-            aspect: Float(viewAspect))
         let maxDistance = CameraFit.requiredDistance(
             xExtent: Fit.volumeExtents.x, zExtent: Fit.volumeExtents.y,
             verticalFieldOfView: CameraHome.fieldOfView,
             aspect: Float(viewAspect))
-        distance = min(max(distance, Fit.minDistance), maxDistance)
         // One-way gate per roll against threshold hover — but
         // `CameraFit.Gate` freezes the box at the arm edge so the damped
         // glide has a static destination: the live box kept moving under
@@ -107,14 +102,22 @@ extension RealityTableController {
         // `reflight` still releases it on genuine re-acceleration. Once
         // `isRolling` clears the live box is the target again — resting
         // dice make it static, and it frames the true rest cluster.
-        let liveFit = CameraFit.FitTarget(center: box.center, distance: distance)
+        let liveFit = CameraFit.FitTarget(center: box.center, extents: box.extents)
         fitGate.update(isRolling: isRolling, fastest: fastest,
                        speed: Fit.speed, reflight: Fit.reflight,
                        liveBox: liveFit)
         let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
         let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
+        // Distance derives from whichever box is selected — the frozen
+        // extents with the *live* aspect, so a mid-roll rotation can't
+        // strand a stale zoom.
+        var distance = CameraFit.requiredDistance(
+            xExtent: fitted.extents.x, zExtent: fitted.extents.y,
+            verticalFieldOfView: CameraHome.fieldOfView,
+            aspect: Float(viewAspect))
+        distance = min(max(distance, Fit.minDistance), maxDistance)
         let target = fitting
-            ? fitted.center + CameraHome.axis * fitted.distance
+            ? fitted.center + CameraHome.axis * distance
             : CameraHome.position
         // NaN transforms never recover — snap instead of damping poison.
         if !camera.position.x.isFinite {

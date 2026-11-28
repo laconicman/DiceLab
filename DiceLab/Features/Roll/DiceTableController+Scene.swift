@@ -122,15 +122,10 @@ extension DiceTableController {
         lastFitPositions = positions
         let box = CameraFit.boundingBox(of: positions, padding: Fit.padding)
         let fov = camera.camera?.fieldOfView ?? 60
-        var distance = CameraFit.requiredDistance(
-            xExtent: box.extents.x, zExtent: box.extents.y,
-            verticalFieldOfView: Float(fov),
-            aspect: Float(viewAspect))
         let maxDistance = CameraFit.requiredDistance(
             xExtent: Fit.volumeExtents.x, zExtent: Fit.volumeExtents.y,
             verticalFieldOfView: Float(fov),
             aspect: Float(viewAspect))
-        distance = min(max(distance, Fit.minDistance), maxDistance)
         // The speed gate is one-way per roll against threshold hover —
         // but `CameraFit.Gate` freezes the box at the arm edge so the
         // damped glide has a static destination: the live box kept moving
@@ -138,7 +133,7 @@ extension DiceTableController {
         // `reflight` still releases it on genuine re-acceleration. Once
         // `isRolling` clears the live box is the target again — resting
         // dice make it static, and it frames the true rest cluster.
-        let liveFit = CameraFit.FitTarget(center: box.center, distance: distance)
+        let liveFit = CameraFit.FitTarget(center: box.center, extents: box.extents)
         fitGate.update(isRolling: isRolling, fastest: fastest,
                        speed: Fit.speed, reflight: Fit.reflight,
                        liveBox: liveFit)
@@ -146,8 +141,16 @@ extension DiceTableController {
         // they fly (or before the first roll) the target is simply home.
         let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
         let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
+        // Distance derives from whichever box is selected — the frozen
+        // extents with the *live* aspect, so a mid-roll rotation can't
+        // strand a stale zoom.
+        var distance = CameraFit.requiredDistance(
+            xExtent: fitted.extents.x, zExtent: fitted.extents.y,
+            verticalFieldOfView: Float(fov),
+            aspect: Float(viewAspect))
+        distance = min(max(distance, Fit.minDistance), maxDistance)
         let target = fitting
-            ? fitted.center + CameraHome.axis * fitted.distance
+            ? fitted.center + CameraHome.axis * distance
             : CameraHome.position
         // A NaN transform blanks the frame *permanently* — the damp can't
         // recover because NaN + x = NaN. Snap back to sanity instead.
@@ -181,6 +184,15 @@ extension DiceTableController {
         camera.simdOrientation = CameraFit.damp(
             camera.simdOrientation, toward: CameraHome.orientation,
             rate: Fit.rate, dt: dt)
+        // A settled-but-unlatched fit must keep asking for frames: the
+        // damp can carry the camera across epsilon inside one step —
+        // above it at the latch check, below it at this return — and a
+        // sleeping view would never re-run the check, leaving
+        // `fitConverged` unset (orbit locked) until the next roll. While
+        // rolling the epsilon return stands: physics keeps the pump
+        // alive, and a camera parked on the frozen target shouldn't hold
+        // it open.
+        if !isRolling, fitting { return true }
         return simd_distance(camera.simdPosition, target) > Fit.epsilon
             || abs(simd_dot(camera.simdOrientation, CameraHome.orientation)) <= 0.9999
     }
