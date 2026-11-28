@@ -347,20 +347,35 @@ shrinks the dice, and the dice are the content.
   captured home pose, so a between-rolls orbit unwinds on the next roll
   — without `lookAt`, which has a gimbal edge looking straight down.
 - **One damped target, no animation phases.** Per frame the target flips:
-  dice rolling → home pose; settled → fitted pose; next roll → home
-  again. An exponential damp toward the moving target turns those flips
-  into the "one animation eases into another" the ask described — there
-  is no animation object at all.
-- **The fit waits for the settle signal, not a speed guess.** `isRolling`
-  is the only gate: while it's true the target is home — creep included —
-  so the camera watches the whole roll from the wide pose and takes one
-  damped glide to the rest cluster once it clears. The live bounding box
-  is then already static, so `fitConverged`'s epsilon test has a fixed
-  destination. (TD-19's first pass armed a speed gate mid-creep and froze
-  the box — `CameraFit.Gate`, unit-tested — but on device, fitting during
-  the creep read wrong at slow paces; the settle signal is simpler and
-  removes the moving target entirely, so the gate, the speed sampling,
-  and the freeze all came back out.)
+  dice fast → home pose; dice slow or settled → fitted pose; next roll →
+  home again. An exponential damp toward the moving target turns those
+  flips into the "one animation eases into another" the ask described —
+  there is no animation object at all.
+- **The speed gate is measured, shared, and banded.** `SCNPhysicsBody.velocity`
+  reads zero outside the solver's own callbacks — observed (0,0,0) through a
+  visibly flying roll — so SceneKit's `fastest` comes from presentation-position
+  deltas ÷ simulated dt (`dt × physicsWorld.speed`, which keeps `Fit.speed`
+  calibrated in solver units); RealityKit reads a real `linearVelocity`.
+  Both feed the same engine-free `CameraFit.Gate` (`Model/`, unit-tested):
+  `sawFlight` proves the dice really flew and `armed` latches when they slow —
+  a die hovering at the threshold must not flap the target home↔fitted
+  mid-flight (the "unstable" regression this fixed) — while `reflight`
+  (2× `speed`) is the only release, for genuine re-acceleration: collisions
+  can't create speed, but a fall re-feeds gravity past the creep band, and a
+  frozen target would otherwise frame empty felt until settle.
+- **The fitted target freezes at the arm edge (TD-19).** While `isRolling`
+  and armed, the box the camera aims at is the snapshot the gate took when
+  the dice slowed — not the live bounding box, which kept moving under
+  creeping dice so `fitConverged`'s epsilon test chased a moving target and
+  the damped glide wrote every frame (pace 0.25 stretched that phase ~4×,
+  reading as visual spurts). Once `isRolling` clears the live box is the
+  target again: resting dice make it static, the correction to the true
+  rest cluster is one small damped ease, and `orbitPivot` records the
+  settled center. The freeze snapshots the box's center *and extents* —
+  the fitted distance still derives per-frame, so a mid-roll rotation
+  can't strand a stale zoom. Rejected: holding the arm-time snapshot
+  through settle — post-arm drift would leave the cluster slightly
+  off-center and the orbit pivot stale.
 - **`fitConverged` latches.** Once the settled pose is within epsilon
   *and* `isRolling` cleared (dice may still drift under the settle gate),
   the fit snaps the remainder and stops writing — the camera belongs to

@@ -42,12 +42,19 @@ extension DiceTableController {
                                                  SIMD3<Float>(1, 0, 0))
     }
 
-    /// Scripted-fit tuning (M9b). There is no speed gate: the fit
-    /// engages only once `isRolling` clears, so the camera holds home
-    /// through the whole roll — creep included — and takes one damped
-    /// glide to the rest cluster (device pass: fitting during the creep
-    /// read wrong at slow paces).
+    /// Scripted-fit tuning (M9b). `speed` is the gate: above it dice are
+    /// flying and the camera holds home; below it the camera fits. In
+    /// SceneKit physics units — a fresh impulse is ~20 u/s, settle sits at
+    /// ~0, so anything under a few units/s means "final tumbling."
     private enum Fit {
+        static let speed: Float = 4
+        /// Re-flight bar — twice `speed`. The armed fit's frozen target
+        /// goes stale if dice genuinely re-accelerate (a fall re-feeding
+        /// gravity past the creep band), so the gate releases and the
+        /// camera goes home until they slow again. The band keeps
+        /// threshold hover from flapping the target — the regression the
+        /// arm latch was built for.
+        static let reflight: Float = speed * 2
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 for the 3-unit box) plus ~2 units of visible felt, so
         /// the extreme die sits well inside the frame instead of flush
@@ -75,10 +82,10 @@ extension DiceTableController {
     }
 
     /// Per-frame camera framing, called from the renderer hop. The target
-    /// flips between the home pose (dice rolling, or nothing rolled yet)
-    /// and the fitted pose (settled — the "stay fitted" end state), and
-    /// the damped position glides between them — the easing chain emerges
-    /// from the target selection, no explicit animations.
+    /// flips between the home pose (dice flying, or nothing rolled yet)
+    /// and the fitted pose (dice slow or settled — the "stay fitted" end
+    /// state), and the damped position glides between them — the easing
+    /// chain emerges from the target selection, no explicit animations.
     /// Once the fitted pose converges after a settle, `fitConverged`
     /// latches and the fit stops writing — the orbit gesture is then free
     /// instead of fighting a per-frame write.
@@ -98,25 +105,52 @@ extension DiceTableController {
               let camera = cameraNode else { return false }
 
         let positions = dice.map { $0.presentation.simdPosition }
+        // `SCNPhysicsBody.velocity` reads zero when sampled from this
+        // main-actor hop — observed (0,0,0) throughout a visibly flying
+        // roll; the solver only syncs velocities inside its own callbacks.
+        // Speed comes from presentation deltas instead: dt is render-time,
+        // so dividing by dt × world speed yields solver units — the same
+        // scale `Fit.speed` is written in.
+        var fastest: Float = 0
+        if dt > 0, lastFitPositions.count == positions.count {
+            let simDt = dt * Float(scene.physicsWorld.speed)
+            for (i, position) in positions.enumerated() {
+                let speed = simd_distance(position, lastFitPositions[i]) / simDt
+                fastest = max(fastest, speed)
+            }
+        }
+        lastFitPositions = positions
         let box = CameraFit.boundingBox(of: positions, padding: Fit.padding)
         let fov = camera.camera?.fieldOfView ?? 60
         let maxDistance = CameraFit.requiredDistance(
             xExtent: Fit.volumeExtents.x, zExtent: Fit.volumeExtents.y,
             verticalFieldOfView: Float(fov),
             aspect: Float(viewAspect))
-        // The fit waits for the settle signal, not a speed guess: while
-        // `isRolling` the target is home — the camera watches the whole
-        // roll, creep included. Once it clears the live box is already
-        // static, so the damped glide has a fixed destination
-        // `fitConverged` can actually reach.
-        let fitting = !positions.isEmpty && !isRolling
+        // The speed gate is one-way per roll against threshold hover —
+        // but `CameraFit.Gate` freezes the box at the arm edge so the
+        // damped glide has a static destination: the live box kept moving
+        // under creeping dice and `fitConverged` never landed (TD-19).
+        // `reflight` still releases it on genuine re-acceleration. Once
+        // `isRolling` clears the live box is the target again — resting
+        // dice make it static, and it frames the true rest cluster.
+        let liveFit = CameraFit.FitTarget(center: box.center, extents: box.extents)
+        fitGate.update(isRolling: isRolling, fastest: fastest,
+                       speed: Fit.speed, reflight: Fit.reflight,
+                       liveBox: liveFit)
+        // Only reach for the cluster once the dice are nearly down; while
+        // they fly (or before the first roll) the target is simply home.
+        let fitting = !positions.isEmpty && (!isRolling || fitGate.armed)
+        let fitted = fitGate.target(isRolling: isRolling, liveBox: liveFit)
+        // Distance derives from whichever box is selected — the frozen
+        // extents with the *live* aspect, so a mid-roll rotation can't
+        // strand a stale zoom.
         var distance = CameraFit.requiredDistance(
-            xExtent: box.extents.x, zExtent: box.extents.y,
+            xExtent: fitted.extents.x, zExtent: fitted.extents.y,
             verticalFieldOfView: Float(fov),
             aspect: Float(viewAspect))
         distance = min(max(distance, Fit.minDistance), maxDistance)
         let target = fitting
-            ? box.center + CameraHome.axis * distance
+            ? fitted.center + CameraHome.axis * distance
             : CameraHome.position
         // A NaN transform blanks the frame *permanently* — the damp can't
         // recover because NaN + x = NaN. Snap back to sanity instead.
@@ -131,7 +165,7 @@ extension DiceTableController {
            abs(simd_dot(camera.simdOrientation, CameraHome.orientation)) > 0.9999 {
             camera.simdPosition = target
             camera.simdOrientation = CameraHome.orientation
-            orbitPivot = box.center
+            orbitPivot = fitted.center
             fitConverged = true
             // `-orbit`: swing to the capture elevation now that the pivot is
             // known — and ask for one more frame, or the event-driven view
@@ -156,7 +190,8 @@ extension DiceTableController {
         // sleeping view would never re-run the check, leaving
         // `fitConverged` unset (orbit locked) until the next roll. While
         // rolling the epsilon return stands: physics keeps the pump
-        // alive, and a camera parked at home shouldn't hold it open.
+        // alive, and a camera parked on the frozen target shouldn't hold
+        // it open.
         if !isRolling, fitting { return true }
         return simd_distance(camera.simdPosition, target) > Fit.epsilon
             || abs(simd_dot(camera.simdOrientation, CameraHome.orientation)) <= 0.9999
