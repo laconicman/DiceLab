@@ -55,10 +55,11 @@ extension DiceTableController {
         /// threshold hover from flapping the target — the regression the
         /// arm latch was built for.
         static let reflight: Float = speed * 2
-        /// Dwell below `speed` before the fit arms — wall-clock seconds.
-        /// At slow paces the creep phase runs long; arming the instant
-        /// the dice dip under `speed` read as the camera catching them
-        /// mid-roll (device pass).
+        /// Dwell below `speed` before the fit arms — seconds of capped
+        /// frame dt (`Fit.maxDt`), so hitches under-count and the arm
+        /// lands later, never sooner. At slow paces the creep phase
+        /// runs long; arming the instant the dice dip under `speed`
+        /// read as the camera catching them mid-roll (device pass).
         static let armDelay: Float = 0.5
         /// Per-axis breathing room: a die's silhouette half-diagonal
         /// (~2.6 for the 3-unit box) plus ~2 units of visible felt, so

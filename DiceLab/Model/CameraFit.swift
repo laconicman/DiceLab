@@ -110,8 +110,9 @@ enum CameraFit {
         /// inside `update`/`reset`.
         private(set) var armed = false
         private var sawFlight = false
-        /// Wall-clock seconds spent below `speed` since flight — the arm
-        /// delay's accumulator; resets on re-speed or re-flight.
+        /// Seconds of capped frame dt spent below `speed` since flight —
+        /// the arm delay's accumulator; hitches under-count, so the arm
+        /// lands later, never sooner. Resets on re-speed or re-flight.
         private var belowTime: Float = 0
 
         /// One frame of gate-keeping — call before choosing the target.

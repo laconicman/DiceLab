@@ -175,7 +175,9 @@ Milestone plan. Each milestone ends in a buildable, commit-worthy state.
   event-driven view with `fitConverged` unset (PR #59). TD-20 — a
   settled die's contacting edge z-fought the felt, the shimmer reading
   through M13's translucent body: only the *drawn* felt top drops
-  `Bounds.feltDrop` (~0.2 mm) under the physics contact plane —
+  `Bounds.feltDrop` (~0.5 mm after the device pass — deep enough to
+  also absorb brief impact penetration) under the physics contact
+  plane —
   SceneKit's `feltSurface` child offsets, RealityKit's felt splits into
   the same anchor + surface shape, and the mirror plane moves to the
   drawn surface so copies can't z-fight their dice either; the collider
