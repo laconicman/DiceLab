@@ -369,6 +369,13 @@ extension DiceTableController {
         /// the frame. The "infinite table": geometry ends past visibility;
         /// the omni's falloff has already dimmed it to black out there.
         static let feltSpan: Float = 500
+        /// How far the *drawn* felt top sits under the physics contact
+        /// plane: a resting die's bottom face and a coplanar felt top
+        /// z-fight, and M13's translucent body lets the shimmer read
+        /// through the glass (TD-20). Only `feltSurface` drops — the
+        /// collider keeps `floorY` — and 0.02 units ≈ 0.2 mm on a 30 mm
+        /// die: enough to split the depth values, too small to see.
+        static let feltDrop: Float = 0.02
         /// The d20's circumradius — face-to-face ≈ 3.2 against the cube's
         /// 3, so the shapes read as the same size while the 4-unit
         /// vertex-to-vertex span stays under the cube's 5.2 diagonal that
@@ -425,14 +432,17 @@ extension DiceTableController {
                 floor.materials = [material]
                 surface.geometry = floor
                 // The floor plane is its node's local y = 0, and the parent
-                // sits half a thickness under the contact plane.
-                surface.position.y = Bounds.thickness / 2
+                // sits half a thickness under the contact plane — minus the
+                // felt drop, so the drawn surface stops sharing the die's
+                // resting plane (TD-20). The collider is untouched: it
+                // hangs off `floor`, not this child.
+                surface.position.y = Bounds.thickness / 2 - Bounds.feltDrop
             } else {
                 let box = SCNBox(width: CGFloat(Bounds.feltSpan), height: CGFloat(Bounds.thickness),
                                  length: CGFloat(Bounds.feltSpan), chamferRadius: 0)
                 box.materials = Array(repeating: material, count: 6)
                 surface.geometry = box
-                surface.position.y = 0
+                surface.position.y = -Bounds.feltDrop
             }
         }
         (surface.geometry as? SCNFloor)?.reflectivity = CGFloat(felt.reflectivity)
