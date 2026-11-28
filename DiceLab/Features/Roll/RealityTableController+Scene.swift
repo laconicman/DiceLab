@@ -393,7 +393,8 @@ extension RealityTableController {
         friction: PhysicsTune.dieFriction, restitution: PhysicsTune.dieRestitution)
 
     private func setUpTable() {
-        // Visible felt: a thin box whose top face sits on floorY. SCNFloor's
+        // Visible felt: a thin box whose drawn top face sits `feltDrop`
+        // under floorY (the collider's top stays on it — TD-20). SCNFloor's
         // infinite plane has no direct RK analog; a box is honest geometry.
         // The mesh overshoots the dome's radius so the rim is always hidden
         // behind it; the collision shape stays table-sized.
