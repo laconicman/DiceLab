@@ -159,6 +159,28 @@ Milestone plan. Each milestone ends in a buildable, commit-worthy state.
   silent knock was Bluetooth routing, not a bug) and logs TD-19/TD-20.
   `MARKETING_VERSION: "1.3"`.
 
+- **M15 — Device-pass round 2.** The two debts M14 logged open, closed.
+  TD-19 — at slow paces the camera fit chased creeping dice for seconds:
+  the target was the live bounding box, so `fitConverged`'s epsilon test
+  ran against a moving destination and the damped glide wrote every
+  frame. `CameraFit.Gate` (shared, unit-tested) now freezes the box at
+  the arm edge for a static destination; a `reflight` band (2× `speed`)
+  releases it on genuine re-acceleration, distance derives per-frame
+  from the selected extents so rotation can't strand a stale zoom, and
+  the live box retakes once `isRolling` clears — resting dice make it
+  static, so the rest cluster frames exactly and `orbitPivot` records
+  the settled center. SceneKit's `cameraEnRoute` keeps frames alive
+  until latch: a settled-but-unlatched fit could otherwise sleep the
+  event-driven view with `fitConverged` unset (PR #59). TD-20 — a
+  settled die's contacting edge z-fought the felt, the shimmer reading
+  through M13's translucent body: only the *drawn* felt top drops
+  `Bounds.feltDrop` (~0.2 mm) under the physics contact plane —
+  SceneKit's `feltSurface` child offsets, RealityKit's felt splits into
+  the same anchor + surface shape, and the mirror plane moves to the
+  drawn surface so copies can't z-fight their dice either; the collider
+  keeps `floorY`, so rest feel is untouched. A device re-check of the
+  shimmer is still owed (PR #58). `MARKETING_VERSION: "1.3"`.
+
 ## Next
 
 Open learning surface: device-time haptic/tuning pass, scripted camera
