@@ -303,8 +303,9 @@ extension RealityTableController {
         /// bottom face and a coplanar felt top z-fight, and M13's
         /// translucent body lets the shimmer read through the glass
         /// (TD-20). Only the `feltSurface` child's mesh drops; the
-        /// collider keeps `floorY`. 0.2 mm on a 30 mm die.
-        static let feltDrop: Float = 0.0002
+        /// collider keeps `floorY`. 0.5 mm on a 30 mm die — deep enough
+        /// to absorb brief impact penetration, too small to see at rest.
+        static let feltDrop: Float = 0.0005
         static let dieEdge: Float = 0.03
         static let dieMass: Float = 0.02   // kg — impulse tuning assumes it
         /// The d20's circumradius: face-to-face ≈ 0.032 m against the
