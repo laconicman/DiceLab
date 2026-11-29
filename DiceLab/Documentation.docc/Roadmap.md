@@ -167,14 +167,17 @@ Milestone plan. Each milestone ends in a buildable, commit-worthy state.
   the arm edge for a static destination; a `reflight` band (2× `speed`)
   releases it on genuine re-acceleration, distance derives per-frame
   from the selected extents so rotation can't strand a stale zoom, and
-  the live box retakes once `isRolling` clears — resting dice make it
+  `armDelay` (0.5 s below `speed`) keeps the camera from catching dice
+  mid-roll at slow pace; the live box retakes once `isRolling` clears — resting dice make it
   static, so the rest cluster frames exactly and `orbitPivot` records
   the settled center. SceneKit's `cameraEnRoute` keeps frames alive
   until latch: a settled-but-unlatched fit could otherwise sleep the
   event-driven view with `fitConverged` unset (PR #59). TD-20 — a
   settled die's contacting edge z-fought the felt, the shimmer reading
   through M13's translucent body: only the *drawn* felt top drops
-  `Bounds.feltDrop` (~0.2 mm) under the physics contact plane —
+  `Bounds.feltDrop` (~0.5 mm after the device pass — deep enough to
+  also absorb brief impact penetration) under the physics contact
+  plane —
   SceneKit's `feltSurface` child offsets, RealityKit's felt splits into
   the same anchor + surface shape, and the mirror plane moves to the
   drawn surface so copies can't z-fight their dice either; the collider
